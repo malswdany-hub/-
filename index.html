@@ -1,0 +1,644 @@
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>الخلية النباتية التفاعلية 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;700;900&display=swap');
+        
+        body {
+            font-family: 'Tajawal', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background: #f0fdf4; /* green-50 */
+        }
+        
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 10px 40px rgba(22, 101, 52, 0.15);
+        }
+
+        .title-gradient {
+            background: linear-gradient(135deg, #15803d 0%, #166534 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.05); 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #15803d; 
+            border-radius: 10px;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .label-tag {
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+    </style>
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body class="text-slate-800">
+
+    <!-- 3D Container -->
+    <div id="canvas-container"></div>
+
+    <!-- UI Overlay -->
+    <div class="absolute top-0 right-0 w-full h-full z-10 pointer-events-none flex flex-col justify-between p-4 md:p-8">
+        
+        <!-- Header -->
+        <header class="pointer-events-auto flex justify-between items-start">
+            <div class="glass-panel rounded-2xl p-5 max-w-md fade-in">
+                <h1 class="text-3xl md:text-4xl font-black title-gradient mb-2">الخلية النباتية</h1>
+                <p class="text-slate-600 text-sm md:text-base leading-relaxed">
+                    استكشف مكونات الخلية النباتية بتفاصيلها ثلاثية الأبعاد. اضغط على أي عضو لمعرفة وظيفته.
+                </p>
+                <div class="mt-4 flex gap-2">
+                    <span class="px-3 py-1 bg-green-100 text-green-800 rounded-full text-xs font-bold border border-green-200">3D تفاعلي</span>
+                    <span class="px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full text-xs font-bold border border-emerald-200">معلومات علمية</span>
+                </div>
+            </div>
+            
+            <!-- Reset / Controls -->
+            <div class="glass-panel rounded-xl p-2 flex flex-col gap-2 pointer-events-auto">
+                <button id="resetBtn" class="p-2 hover:bg-green-50 rounded-lg transition group" title="إعادة ضبط الكاميرا">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-green-700 group-hover:rotate-180 transition duration-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                </button>
+                <button id="rotateBtn" class="p-2 hover:bg-green-50 rounded-lg transition group" title="تدوير تلقائي">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-green-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Info Card (Bottom Right) -->
+        <div id="infoCard" class="pointer-events-auto glass-panel rounded-2xl p-6 max-w-md w-full self-end md:self-start md:mr-auto md:ml-0 mt-auto transform translate-y-10 opacity-0 transition-all duration-500 hidden">
+            <div class="flex items-center gap-3 mb-3">
+                <div id="infoColor" class="w-5 h-5 rounded-full shadow-md"></div>
+                <h2 id="infoTitle" class="text-2xl font-bold text-green-900">اسم العضو</h2>
+            </div>
+            <div class="h-px w-full bg-gradient-to-l from-green-200 to-transparent mb-3"></div>
+            <p id="infoDesc" class="text-slate-700 leading-7 text-justify"></p>
+            <div class="mt-4 pt-3 border-t border-green-100">
+                <span class="text-xs font-bold text-green-600 uppercase tracking-wider">حقيقة مثيرة</span>
+                <p id="infoFact" class="text-sm text-slate-600 mt-1 italic"></p>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Tooltip -->
+    <div id="tooltip" class="label-tag fixed bg-green-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-lg opacity-0 transform -translate-x-1/2 -translate-y-full pointer-events-none z-50">
+        Label
+    </div>
+
+    <script>
+        // --- Data ---
+        const organData = {
+            'cellWall': {
+                title: 'الجدار الخلوي',
+                desc: 'الطبقة الخارجية الصلبة التي تحيط بالخلية النباتية. يتكون بشكل أساسي من السليلوز. يوفر الدعم والحماية للخلية ويعطيها شكلها الثابت.',
+                fact: 'إنه سبب قوة النباتات وقدرتها على الوقوف بشكل مستقيم!',
+                color: '#eab308'
+            },
+            'cellMembrane': {
+                title: 'الغشاء الخلوي',
+                desc: 'طبقة رقيقة توجد داخل الجدار الخلوي. تتحكم في دخول وخروج المواد من والى الخلية، مما يحافظ على بيئة الخلية الداخلية.',
+                fact: 'يعمل كحارس أمن ذكي للخلية، يسمح فقط بمرور المواد المطلوبة.',
+                color: '#22c55e'
+            },
+            'nucleus': {
+                title: 'النواة',
+                desc: 'مركز تحكم الخلية. تحتوي على المادة الوراثية (DNA) التي تحمل التعليمات اللازمة لجميع أنشطة الخلية ونموها وتكاثرها.',
+                fact: 'إذا قورنت الخلية بمدينة، فالنواة هي مبنى البلدية أو غرفة العمليات.',
+                color: '#9333ea'
+            },
+            'chloroplast': {
+                title: 'البلاستيدات الخضراء',
+                desc: 'الأعضاء المسؤولة عن عملية البناء الضوئي. تحتوي على الكلوروفيل الذي يمتص ضوء الشمس لتحويل ثاني أكسيد الكربون والماء إلى غذاء (جلوكوز) وأكسجين.',
+                fact: 'هذه هي المصانع الصغيرة التي تجعل النباتات منتجين للغذاء.',
+                color: '#15803d'
+            },
+            'vacuole': {
+                title: 'الفجوة العصارية',
+                desc: 'كيس كبير مملوء بسائل يحتوي على الماء والأملاح والمواد الغذائية والنفايات. يساعد في الحفاظ على ضغط الخلية وشكلها.',
+                fact: 'يمكن أن تشغل ما يصل إلى 90% من حجم الخلية النباتية الناضجة!',
+                color: '#06b6d4'
+            },
+            'mitochondria': {
+                title: 'الميتوكوندريا',
+                desc: 'تُعرف باسم "محطات الطاقة" في الخلية. تقوم بتحويل الطاقة المخزنة في الغذاء إلى طاقة قابلة للاستخدام تسمى ATP.',
+                fact: 'الخلية النباتية تحتاج إلى الطاقة حتى في الليل عندما لا يحدث البناء الضوئي.',
+                color: '#f97316'
+            },
+            'er': {
+                title: 'الشبكة الإندوبلازمية',
+                desc: 'شبكة من الأغشية على شكل أنابيب. تنقل المواد داخل الخلية وتشارك في تصنيع البروتينات والدهون.',
+                fact: 'تعمل كطريق سريع داخل الخلية لنقل المواد بين الأعضاء المختلفة.',
+                color: '#ec4899'
+            },
+            'ribosomes': {
+                title: 'الريبوسومات',
+                desc: 'جسيمات صغيرة مسؤولة عن تخليق البروتينات باتباع التعليمات القادمة من النواة.',
+                fact: 'هي أصغر عضيات الخلية ولكنها ضرورية للحياة.',
+                color: '#f43f5e'
+            },
+            'cytoplasm': {
+                title: 'السيتوبلازم',
+                desc: 'المادة الهلامية التي تملأ داخل الخلية. تحيط بالأعضاء وتساعد في الحفاظ على شكل الخلية ونقل المواد.',
+                fact: 'يتكون بشكل كبير من الماء ويحتوي على العديد من الإنزيمات.',
+                color: '#86efac'
+            },
+            'golgi': {
+                title: 'جهاز غولجي',
+                desc: 'يتلقى البروتينات والدهون من الشبكة الإندوبلازمية، يعدلها ويعبئها في حويصلات لنقلها إلى أماكنها المستهدفة.',
+                fact: 'يعمل كمركز توزيع داخل الخلية.',
+                color: '#a855f7'
+            }
+        };
+
+        // --- Three.js Setup ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xf0fdf4);
+        scene.fog = new THREE.FogExp2(0xf0fdf4, 0.02);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(12, 8, 14);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.minDistance = 5;
+        controls.maxDistance = 25;
+        controls.autoRotate = false;
+        controls.autoRotateSpeed = 1.5;
+
+        // --- Lighting ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(10, 15, 10);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        const pointLight = new THREE.PointLight(0x4ade80, 0.5, 20);
+        pointLight.position.set(-5, 5, 5);
+        scene.add(pointLight);
+        
+        const backLight = new THREE.PointLight(0x22d3ee, 0.3, 20);
+        backLight.position.set(5, -5, -5);
+        scene.add(backLight);
+
+        // --- Group to hold cell ---
+        const cellGroup = new THREE.Group();
+        scene.add(cellGroup);
+
+        // Materials
+        const wallMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xfde047,
+            transparent: true,
+            opacity: 0.25,
+            roughness: 0.1,
+            metalness: 0.1,
+            transmission: 0.4,
+            thickness: 1,
+            side: THREE.DoubleSide,
+            clearcoat: 1
+        });
+
+        const membraneMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x86efac,
+            transparent: true,
+            opacity: 0.15,
+            roughness: 0.2,
+            metalness: 0.1,
+            transmission: 0.6,
+            thickness: 0.5,
+            side: THREE.DoubleSide,
+            clearcoat: 1
+        });
+
+        const cytoplasmMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xdcfce7,
+            transparent: true,
+            opacity: 0.2,
+            roughness: 0.4,
+            transmission: 0.5,
+            side: THREE.DoubleSide
+        });
+
+        // 1. Cell Wall (Box)
+        const wallGeo = new THREE.BoxGeometry(8, 5, 5);
+        const wall = new THREE.Mesh(wallGeo, wallMaterial);
+        wall.castShadow = true;
+        wall.receiveShadow = true;
+        wall.userData = { id: 'cellWall' };
+        cellGroup.add(wall);
+
+        // Wireframe edges for cell wall
+        const edges = new THREE.EdgesGeometry(wallGeo);
+        const lineMat = new THREE.LineBasicMaterial({ color: 0xca8a04, transparent: true, opacity: 0.5 });
+        const wireframe = new THREE.LineSegments(edges, lineMat);
+        wall.add(wireframe);
+
+        // 2. Cell Membrane (Smaller Box inside)
+        const membraneGeo = new THREE.BoxGeometry(7.6, 4.6, 4.6);
+        const membrane = new THREE.Mesh(membraneGeo, membraneMaterial);
+        membrane.userData = { id: 'cellMembrane' };
+        cellGroup.add(membrane);
+
+        // 3. Cytoplasm (Fill)
+        const cytoplasmGeo = new THREE.BoxGeometry(7.4, 4.4, 4.4);
+        const cytoplasm = new THREE.Mesh(cytoplasmGeo, cytoplasmMaterial);
+        cytoplasm.userData = { id: 'cytoplasm' };
+        cellGroup.add(cytoplasm);
+
+        // 4. Vacuole (Large transparent sphere)
+        const vacuoleGeo = new THREE.SphereGeometry(1.8, 32, 32);
+        const vacuoleMat = new THREE.MeshPhysicalMaterial({
+            color: 0x22d3ee,
+            transparent: true,
+            opacity: 0.35,
+            roughness: 0.05,
+            transmission: 0.7,
+            thickness: 2,
+            clearcoat: 1
+        });
+        const vacuole = new THREE.Mesh(vacuoleGeo, vacuoleMat);
+        vacuole.position.set(1.5, -0.2, 0.5);
+        vacuole.userData = { id: 'vacuole' };
+        cellGroup.add(vacuole);
+
+        // 5. Nucleus (Sphere with nucleolus)
+        const nucleusGroup = new THREE.Group();
+        nucleusGroup.position.set(-1.8, 0.8, -0.5);
+        nucleusGroup.userData = { id: 'nucleus' };
+        cellGroup.add(nucleusGroup);
+
+        const nucleusGeo = new THREE.SphereGeometry(1, 32, 32);
+        const nucleusMat = new THREE.MeshPhysicalMaterial({
+            color: 0xa855f7,
+            roughness: 0.3,
+            metalness: 0.1,
+            transmission: 0.2,
+            clearcoat: 0.5
+        });
+        const nucleus = new THREE.Mesh(nucleusGeo, nucleusMat);
+        nucleus.castShadow = true;
+        nucleusGroup.add(nucleus);
+
+        const nucleolusGeo = new THREE.SphereGeometry(0.35, 32, 32);
+        const nucleolusMat = new THREE.MeshStandardMaterial({ color: 0x7e22ce });
+        const nucleolus = new THREE.Mesh(nucleolusGeo, nucleolusMat);
+        nucleolus.position.set(0.2, 0.2, 0.2);
+        nucleusGroup.add(nucleolus);
+
+        // 6. Chloroplasts (Green ellipsoids)
+        const chloroplastGeo = new THREE.SphereGeometry(0.35, 24, 24);
+        chloroplastGeo.scale(1.5, 0.7, 0.7);
+        const chloroplastMat = new THREE.MeshPhysicalMaterial({
+            color: 0x15803d,
+            roughness: 0.3,
+            metalness: 0.2,
+            clearcoat: 0.8
+        });
+
+        const chloroplastPositions = [
+            [2.5, 1.5, -1.2], [2.2, -1.5, -1.5], [-0.5, 1.8, 1.2],
+            [1, -1.8, 1.5], [-2.5, -1.2, 1.4], [2.8, 0.5, 1.6]
+        ];
+
+        chloroplastPositions.forEach(pos => {
+            const c = new THREE.Mesh(chloroplastGeo, chloroplastMat);
+            c.position.set(...pos);
+            c.rotation.set(Math.random(), Math.random(), Math.random());
+            c.castShadow = true;
+            c.userData = { id: 'chloroplast' };
+            cellGroup.add(c);
+        });
+
+        // 7. Mitochondria (Orange sausages)
+        const mitoGeo = new THREE.CapsuleGeometry(0.2, 0.8, 4, 12);
+        const mitoMat = new THREE.MeshPhysicalMaterial({
+            color: 0xf97316,
+            roughness: 0.4,
+            clearcoat: 0.5
+        });
+
+        const mitoPositions = [
+            [-0.5, -1.0, 1.2], [0.5, 1.2, -1.5], [-2.0, -1.5, -1.0],
+            [1.5, 1.0, 1.5]
+        ];
+
+        mitoPositions.forEach((pos, i) => {
+            const m = new THREE.Mesh(mitoGeo, mitoMat);
+            m.position.set(...pos);
+            m.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+            m.castShadow = true;
+            m.userData = { id: 'mitochondria' };
+            cellGroup.add(m);
+        });
+
+        // 8. Endoplasmic Reticulum (Tubes)
+        class CustomSinCurve extends THREE.Curve {
+            constructor(scale = 1) { super(); this.scale = scale; }
+            getPoint(t) {
+                const tx = Math.cos(2 * Math.PI * t) * 1.2;
+                const ty = Math.sin(2 * Math.PI * t) * 0.6;
+                const tz = Math.sin(4 * Math.PI * t) * 0.4;
+                return new THREE.Vector3(tx, ty, tz).multiplyScalar(this.scale);
+            }
+        }
+        const path = new CustomSinCurve(1);
+        const erGeo = new THREE.TubeGeometry(path, 40, 0.12, 8, false);
+        const erMat = new THREE.MeshPhysicalMaterial({
+            color: 0xec4899,
+            transparent: true,
+            opacity: 0.85,
+            roughness: 0.2
+        });
+        const er = new THREE.Mesh(erGeo, erMat);
+        er.position.set(-1.5, 0.5, 1.0);
+        er.userData = { id: 'er' };
+        cellGroup.add(er);
+
+        // 9. Golgi Apparatus (Stacked curved planes)
+        const golgiGroup = new THREE.Group();
+        golgiGroup.position.set(-1.2, -0.5, 1.6);
+        golgiGroup.userData = { id: 'golgi' };
+        cellGroup.add(golgiGroup);
+
+        const golgiMat = new THREE.MeshPhysicalMaterial({
+            color: 0xd946ef,
+            transparent: true,
+            opacity: 0.8,
+            side: THREE.DoubleSide
+        });
+
+        for (let i = 0; i < 4; i++) {
+            const geo = new THREE.CylinderGeometry(0.5 + i * 0.05, 0.5 + i * 0.05, 0.1, 32, 1, true, 0, Math.PI);
+            const mesh = new THREE.Mesh(geo, golgiMat);
+            mesh.rotation.z = Math.PI / 2;
+            mesh.position.y = i * 0.15;
+            golgiGroup.add(mesh);
+        }
+
+        // 10. Ribosomes (Tiny red spheres)
+        const ribosomeGeo = new THREE.SphereGeometry(0.08, 8, 8);
+        const ribosomeMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e });
+        const ribosomeGroup = new THREE.Group();
+        ribosomeGroup.userData = { id: 'ribosomes' };
+        cellGroup.add(ribosomeGroup);
+
+        for (let i = 0; i < 25; i++) {
+            const r = new THREE.Mesh(ribosomeGeo, ribosomeMat);
+            // Random positions inside the cell avoiding center
+            r.position.set(
+                (Math.random() - 0.5) * 6,
+                (Math.random() - 0.5) * 3.5,
+                (Math.random() - 0.5) * 3.5
+            );
+            ribosomeGroup.add(r);
+        }
+
+        // Collect clickable objects
+        const clickableObjects = [wall, membrane, cytoplasm, vacuole, nucleusGroup, er, golgiGroup, ribosomeGroup];
+        // Need to add chloroplasts and mitochondria individually because we cloned geometries
+        cellGroup.children.forEach(child => {
+            if (child.userData.id === 'chloroplast' || child.userData.id === 'mitochondria') {
+                clickableObjects.push(child);
+            }
+        });
+
+        // --- Interaction Logic ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const tooltip = document.getElementById('tooltip');
+        const infoCard = document.getElementById('infoCard');
+        const infoTitle = document.getElementById('infoTitle');
+        const infoDesc = document.getElementById('infoDesc');
+        const infoFact = document.getElementById('infoFact');
+        const infoColor = document.getElementById('infoColor');
+
+        let hoveredObj = null;
+        let selectedObj = null;
+        let originalScale = new THREE.Vector3();
+
+        function onMouseMove(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            tooltip.style.left = event.clientX + 'px';
+            tooltip.style.top = (event.clientY - 10) + 'px';
+        }
+
+        function getRootDataObject(mesh) {
+            // Traverse up to find userData.id
+            let curr = mesh;
+            while (curr) {
+                if (curr.userData && curr.userData.id && organData[curr.userData.id]) {
+                    return curr;
+                }
+                curr = curr.parent;
+            }
+            return null;
+        }
+
+        function onClick(event) {
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(cellGroup.children, true);
+
+            if (intersects.length > 0) {
+                const root = getRootDataObject(intersects[0].object);
+                if (root) {
+                    selectOrgan(root);
+                } else {
+                    deselect();
+                }
+            } else {
+                deselect();
+            }
+        }
+
+        function selectOrgan(obj) {
+            // Reset previous
+            if (selectedObj && selectedObj !== obj) {
+                selectedObj.scale.copy(originalScale);
+            }
+            
+            selectedObj = obj;
+            const id = obj.userData.id;
+            const data = organData[id];
+
+            // Highlight animation
+            if (obj !== selectedObj || originalScale.length() === 0) {
+                originalScale.copy(obj.scale);
+            }
+            // Simple pulse target
+            // We handle continuous pulse in animate loop
+
+            // Update UI
+            infoTitle.textContent = data.title;
+            infoDesc.textContent = data.desc;
+            infoFact.textContent = data.fact;
+            infoColor.style.backgroundColor = data.color;
+
+            infoCard.classList.remove('hidden');
+            // Small timeout to allow display block to apply before opacity transition
+            setTimeout(() => {
+                infoCard.classList.remove('opacity-0', 'translate-y-10');
+            }, 10);
+        }
+
+        function deselect() {
+            if (selectedObj) {
+                selectedObj.scale.copy(originalScale);
+                selectedObj = null;
+            }
+            infoCard.classList.add('opacity-0', 'translate-y-10');
+            setTimeout(() => {
+                infoCard.classList.add('hidden');
+            }, 500);
+        }
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('click', onClick);
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Buttons
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            controls.reset();
+            deselect();
+        });
+        document.getElementById('rotateBtn').addEventListener('click', () => {
+            controls.autoRotate = !controls.autoRotate;
+        });
+
+        // --- Animation Loop ---
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+
+            controls.update();
+
+            // Idle animations
+            // Pulse nucleus
+            nucleusGroup.scale.setScalar(1 + Math.sin(time * 1.5) * 0.02);
+            nucleusGroup.rotation.y = Math.sin(time * 0.2) * 0.2;
+
+            // Float chloroplasts
+            cellGroup.children.forEach(child => {
+                if (child.userData.id === 'chloroplast') {
+                    child.position.y += Math.sin(time + child.position.x) * 0.002;
+                    child.rotation.z += 0.002;
+                }
+                if (child.userData.id === 'mitochondria') {
+                    child.rotation.x += 0.003;
+                    child.rotation.y += 0.002;
+                }
+            });
+
+            // ER wobble
+            er.rotation.z = Math.sin(time * 0.5) * 0.1;
+
+            // Vacuole pulse
+            vacuole.scale.setScalar(1 + Math.sin(time * 0.8) * 0.01);
+
+            // Ribosomes jitter slightly
+            ribosomeGroup.children.forEach((r, i) => {
+                r.position.y += Math.sin(time * 2 + i) * 0.0005;
+            });
+
+            // Highlight pulse for selected object
+            if (selectedObj) {
+                const pulse = 1 + Math.sin(time * 5) * 0.05;
+                selectedObj.scale.copy(originalScale).multiplyScalar(pulse);
+            }
+
+            // Raycasting for hover tooltip
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(cellGroup.children, true);
+
+            if (intersects.length > 0) {
+                const root = getRootDataObject(intersects[0].object);
+                if (root) {
+                    if (hoveredObj !== root) {
+                        hoveredObj = root;
+                        tooltip.textContent = organData[root.userData.id].title;
+                        tooltip.style.opacity = '1';
+                        document.body.style.cursor = 'pointer';
+                    }
+                } else {
+                    hoveredObj = null;
+                    tooltip.style.opacity = '0';
+                    document.body.style.cursor = 'default';
+                }
+            } else {
+                hoveredObj = null;
+                tooltip.style.opacity = '0';
+                document.body.style.cursor = 'default';
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Initial selection to show functionality
+        setTimeout(() => {
+            selectOrgan(wall);
+        }, 1000);
+
+    </script>
+</body>
+</html>
